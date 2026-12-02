@@ -5,8 +5,8 @@
   "description": "Синхронизированный 3D-вьювер сцены, этажей, высот и полёта камеры для Owlbear Rodeo",
   "action": {
     "title": "Dungeon 3D",
-    "icon": "./icon.svg",
-    "popover": "./index.html",
+    "icon": "/owlbear-dungeon-3d/icon.svg",
+    "popover": "/owlbear-dungeon-3d/index.html",
     "height": 520,
     "width": 350
   }
