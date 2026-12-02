@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dungeon 3D — 3D-сцена</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+        "@owlbear-rodeo/sdk": "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@2.3.1/+esm"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --panel: rgba(20, 22, 30, 0.86);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #eef1f8;
+      --muted: #9aa2b8;
+      --accent: #7c5cff;
+      --teal: #2dd4bf;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0e1017;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+    }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+    /* Верхняя панель */
+    .topbar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 5px 7px;
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: rgba(255,255,255,0.08); }
+    .btn.active {
+      background: rgba(124, 92, 255, 0.28);
+      border-color: rgba(124, 92, 255, 0.7);
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn.active-teal {
+      background: rgba(45, 212, 191, 0.2);
+      border-color: rgba(45, 212, 191, 0.6);
+      color: var(--teal);
+      font-weight: 600;
+    }
+    .btn.close-btn {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    .btn.close-btn:hover { background: rgba(239, 68, 68, 0.32); }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 0 6px;
+      cursor: pointer;
+    }
+    .toggle-label input { accent-color: var(--accent); cursor: pointer; }
+
+    /* Нижняя панель и подсказки */
+    .bottom-left {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+      max-width: 380px;
+    }
+    .info-pill {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: auto;
+      line-height: 1.45;
+    }
+    .info-pill b { color: var(--text); }
+
+    .token-card {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(124, 92, 255, 0.45);
+      border-radius: 12px;
+      padding: 10px 12px;
+      pointer-events: auto;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .token-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .token-name { font-weight: 700; font-size: 13.5px; color: #fff; }
+    .token-meta { font-size: 11.5px; color: var(--teal); }
+    .token-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mini-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: rgba(255,255,255,0.16); }
+
+    .ruler-hud {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      display: none;
+      z-index: 10;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .ruler-hud .dist-main {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--amber);
+    }
+    .ruler-hud .dist-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .demo-banner {
+      font-size: 11px;
+      color: var(--amber);
+      padding: 0 6px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div class="topbar">
+    <div class="toolbar-group">
+      <button class="btn active" id="modeOrbitBtn" title="Вращение вокруг центра (1)">🔄 Орбита</button>
+      <button class="btn" id="modeFlyBtn" title="Свободный полёт на WASD (2)">🕊️ Полёт</button>
+      <div class="divider"></div>
+      <button class="btn" id="projBtn" title="Переключить Перспектива / Изометрия (P)">📐 Перспектива</button>
+      <button class="btn" id="resetCamBtn" title="Сбросить камеру на центр (R)">🎯 Центр</button>
+    </div>
+
+    <div class="toolbar-group" id="floorsGroup">
+      <span style="font-size:11.5px; color:var(--muted); padding:0 4px;">Этажи:</span>
+      <div id="floorButtons" style="display:flex; gap:4px;"></div>
+      <div class="divider"></div>
+      <label class="toggle-label" title="Показывать верхние этажи полупрозрачными">
+        <input type="checkbox" id="ghostUpperChk" checked />
+        Призрачный верх
+      </label>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="btn active-teal" id="toolSelectBtn" title="Выбор и осмотр">👆 Выбор</button>
+      <button class="btn" id="toolMoveBtn" title="Перемещать фишки кликом по полу (G)">♟️ Двигать</button>
+      <button class="btn" id="toolRulerBtn" title="3D-рулетка (M)">📏 Рулетка</button>
+      <span class="demo-banner" id="modeBadge">OBR</span>
+      <button class="btn close-btn" id="closeBtn" style="display:none;">✕ Закрыть</button>
+    </div>
+  </div>
+
+  <div class="bottom-left">
+    <div class="token-card" id="tokenCard">
+      <div class="token-card-head">
+        <div>
+          <div class="token-name" id="tcName">Токен</div>
+          <div class="token-meta" id="tcMeta">1 эт. · Высота: 0 фт</div>
+        </div>
+        <button class="mini-btn" id="tcFocusBtn">🎯 Фокус</button>
+      </div>
+      <div class="token-actions">
+        <button class="mini-btn" id="tcElevDown">▼ -5 фт</button>
+        <button class="mini-btn" id="tcElevUp">▲ +5 фт</button>
+        <button class="mini-btn" id="tcFloorDown">Этаж -1</button>
+        <button class="mini-btn" id="tcFloorUp">Этаж +1</button>
+      </div>
+    </div>
+
+    <div class="info-pill" id="controlsHint">
+      <b>Орбита:</b> ЛКМ — вращать, ПКМ — сдвиг, колёсико — зум. Нажмите <b>2</b> для полёта внутри сцены.
+    </div>
+  </div>
+
+  <div class="ruler-hud" id="rulerHud">
+    <div class="dist-main" id="rulerMain">3D: 0 фт</div>
+    <div class="dist-sub" id="rulerSub">Кликните по двум точкам или фишкам</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import OBR from "@owlbear-rodeo/sdk";
+
+    const META_KEY = "com.dungeon3d/meta";
+    const FLOOR_HEIGHT_FT = 10;
+    let feetPerCell = 5;
+    let unitPerFoot = 1 / feetPerCell; // 1 клетка = 1 unit, 5 фт = 1 unit -> 1 фт = 0.2 unit
+    let floorHeightUnits = FLOOR_HEIGHT_FT * unitPerFoot; // 2 units на этаж
+
+    // --- Состояние приложения ---
+    let isObrMode = false;
+    let camMode = "orbit"; // "orbit" | "fly"
+    let isOrtho = false;
+    let activeTool = "select"; // "select" | "move" | "ruler"
+    let activeFloorFilter = "all"; // "all" | number
+    let ghostUpper = true;
+    let selectedTokenId = null;
+
+    let sceneItemsData = []; // Нормализованные объекты для 3D
+    const meshMap = new Map(); // id -> { group, data, isToken }
+    const textureCache = new Map();
+
+    // --- Three.js Инициализация ---
+    const wrap = document.getElementById("canvas-wrap");
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f111a);
+    scene.fog = new THREE.FogExp2(0x0f111a, 0.012);
+
+    const perspCam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 300);
+    perspCam.position.set(10, 12, 14);
+
+    const frustumSize = 18;
+    const aspect = window.innerWidth / window.innerHeight;
+    const orthoCam = new THREE.OrthographicCamera(
+      (-frustumSize * aspect) / 2,
+      (frustumSize * aspect) / 2,
+      frustumSize / 2,
+      -frustumSize / 2,
+      -100,
+      300
+    );
+    orthoCam.position.set(14, 14, 14);
+
+    let activeCam = perspCam;
+
+    const orbit = new OrbitControls(perspCam, renderer.domElement);
+    orbit.enableDamping = true;
+    orbit.dampingFactor = 0.08;
+    orbit.maxPolarAngle = Math.PI * 0.49;
+
+    // Освещение
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+    dirLight.position.set(14, 24, 12);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 80;
+    const d = 24;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // Базовая сетка
+    const gridHelper = new THREE.GridHelper(60, 60, 0x3b4259, 0x1e2230);
+    gridHelper.position.y = -0.01;
+    scene.add(gridHelper);
+
+    // Невидимая плоскость пола для кликов перемещения/рулетки
+    const raycastGroup = new THREE.Group();
+    scene.add(raycastGroup);
+    const dungeonGroup = new THREE.Group();
+    scene.add(dungeonGroup);
+
+    // Группа для 3D-рулетки
+    const rulerGroup = new THREE.Group();
+    scene.add(rulerGroup);
+    let rulerStart = null;
+
+    // --- Управление полётом (Fly Mode) ---
+    const flyState = {
+      yaw: 0,
+      pitch: -0.4,
+      keys: new Set(),
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+      velocity: new THREE.Vector3()
+    };
+
+    function syncFlyAnglesFromCamera() {
+      const euler = new THREE.Euler(0, 0, 0, "YXZ");
+      euler.setFromQuaternion(perspCam.quaternion);
+      flyState.yaw = euler.y;
+      flyState.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, euler.x));
+    }
+
+    // --- UI Элементы ---
+    const modeOrbitBtn = document.getElementById("modeOrbitBtn");
+    const modeFlyBtn = document.getElementById("modeFlyBtn");
+    const projBtn = document.getElementById("projBtn");
+    const resetCamBtn = document.getElementById("resetCamBtn");
+    const floorButtons = document.getElementById("floorButtons");
+    const ghostUpperChk = document.getElementById("ghostUpperChk");
+    const toolSelectBtn = document.getElementById("toolSelectBtn");
+    const toolMoveBtn = document.getElementById("toolMoveBtn");
+    const toolRulerBtn = document.getElementById("toolRulerBtn");
+    const modeBadge = document.getElementById("modeBadge");
+    const closeBtn = document.getElementById("closeBtn");
+    const controlsHint = document.getElementById("controlsHint");
+    const rulerHud = document.getElementById("rulerHud");
+    const rulerMain = document.getElementById("rulerMain");
+    const rulerSub = document.getElementById("rulerSub");
+    const tokenCard = document.getElementById("tokenCard");
+    const tcName = document.getElementById("tcName");
+    const tcMeta = document.getElementById("tcMeta");
+
+    function setCamMode(mode) {
+      camMode = mode;
+      modeOrbitBtn.classList.toggle("active", mode === "orbit");
+      modeFlyBtn.classList.toggle("active", mode === "fly");
+
+      if (mode === "fly") {
+        if (isOrtho) toggleProjection(false);
+        orbit.enabled = false;
+        syncFlyAnglesFromCamera();
+        controlsHint.innerHTML =
+          "<b>Полёт:</b> Зажмите ЛКМ/ПКМ и двигайте мышью — осмотр. <b>WASD</b> — полёт, <b>Space/E</b> — вверх, <b>Q/C</b> — вниз, <b>Shift</b> — быстрее.";
+      } else {
+        orbit.enabled = true;
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(activeCam.quaternion);
+        orbit.target.copy(activeCam.position).addScaledVector(forward, 10);
+        if (orbit.target.y < 0) orbit.target.y = 0;
+        orbit.update();
+        controlsHint.innerHTML =
+          "<b>Орбита:</b> ЛКМ — вращать, ПКМ — сдвиг, колёсико — зум. Нажмите <b>2</b> для полёта внутри сцены.";
+      }
+    }
+
+    function toggleProjection(forceOrtho) {
+      const next = forceOrtho !== undefined ? forceOrtho : !isOrtho;
+      if (next === isOrtho) return;
+      isOrtho = next;
+
+      if (isOrtho) {
+        if (camMode === "fly") setCamMode("orbit");
+        orthoCam.position.copy(perspCam.position);
+        orthoCam.quaternion.copy(perspCam.quaternion);
+        const dist = perspCam.position.distanceTo(orbit.target);
+        orthoCam.zoom = Math.max(0.3, Math.min(4, 18 / Math.max(4, dist)));
+        orthoCam.updateProjectionMatrix();
+        activeCam = orthoCam;
+        orbit.object = orthoCam;
+        projBtn.textContent = "🧊 Изометрия";
+        projBtn.classList.add("active");
+      } else {
+        perspCam.position.copy(orthoCam.position);
+        perspCam.quaternion.copy(orthoCam.quaternion);
+        activeCam = perspCam;
+        orbit.object = perspCam;
+        projBtn.textContent = "📐 Перспектива";
+        projBtn.classList.remove("active");
+      }
+      orbit.update();
+    }
+
+    function setTool(tool) {
+      activeTool = tool;
+      toolSelectBtn.classList.toggle("active-teal", tool === "select");
+      toolMoveBtn.classList.toggle("active-teal", tool === "move");
+      toolRulerBtn.classList.toggle("active-teal", tool === "ruler");
+      rulerHud.style.display = tool === "ruler" ? "block" : "none";
+      if (tool !== "ruler") clearRuler();
+    }
+
+    modeOrbitBtn.addEventListener("click", () => setCamMode("orbit"));
+    modeFlyBtn.addEventListener("click", () => setCamMode("fly"));
+    projBtn.addEventListener("click", () => toggleProjection());
+    resetCamBtn.addEventListener("click", () => focusOnSceneCenter());
+    toolSelectBtn.addEventListener("click", () => setTool("select"));
+    toolMoveBtn.addEventListener("click", () => setTool("move"));
+    toolRulerBtn.addEventListener("click", () => setTool("ruler"));
+    ghostUpperChk.addEventListener("change", (e) => {
+      ghostUpper = e.target.checked;
+      applyFloorVisibility();
+    });
+    closeBtn.addEventListener("click", async () => {
+      if (OBR.isAvailable) await OBR.modal.close("com.dungeon3d.viewer");
+    });
+
+    // Горячие клавиши
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      const k = e.code;
+      flyState.keys.add(k);
+      if (k === "Digit1") setCamMode("orbit");
+      if (k === "Digit2") setCamMode("fly");
+      if (k === "KeyP") toggleProjection();
+      if (k === "KeyR") focusOnSceneCenter();
+      if (k === "KeyM") setTool(activeTool === "ruler" ? "select" : "ruler");
+      if (k === "KeyG") setTool(activeTool === "move" ? "select" : "move");
+      if (k === "Escape") setTool("select");
+    });
+    window.addEventListener("keyup", (e) => {
+      flyState.keys.delete(e.code);
+    });
+
+    // Вращение в Fly Mode
+    let pointerDownPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (camMode === "fly") {
+        flyState.dragging = true;
+        flyState.lastX = e.clientX;
+        flyState.lastY = e.clientY;
+      }
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (camMode === "fly" && flyState.dragging) {
+        const dx = e.clientX - flyState.lastX;
+        const dy = e.clientY - flyState.lastY;
+        flyState.lastX = e.clientX;
+        flyState.lastY = e.clientY;
+        flyState.yaw -= dx * 0.004;
+        flyState.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, flyState.pitch - dy * 0.004));
+        const euler = new THREE.Euler(flyState.pitch, flyState.yaw, 0, "YXZ");
+        perspCam.quaternion.setFromEuler(euler);
+      }
+    });
+    window.addEventListener("pointerup", (e) => {
+      flyState.dragging = false;
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist < 5 && e.button === 0) {
+        handleSceneClick(e);
+      }
+    });
+
+    // --- Построение 3D-геометрии ---
+    function getColor(hex, fallback = 0x64748b) {
+      if (!hex) return new THREE.Color(fallback);
+      try { return new THREE.Color(hex); } catch { return new THREE.Color(fallback); }
+    }
+
+    function createLabelSprite(text, subText = "") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 72;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "rgba(15, 17, 26, 0.82)";
+      ctx.beginPath();
+      ctx.roundRect(16, 10, 224, 52, 14);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(124, 92, 255, 0.7)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(text.slice(0, 16), 128, subText ? 34 : 44);
+
+      if (subText) {
+        ctx.fillStyle = "#2dd4bf";
+        ctx.font = "600 16px sans-serif";
+        ctx.fillText(subText, 128, 54);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.8, 0.5, 1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function loadCorsTexture(url) {
+      if (!url) return Promise.resolve(null);
+      if (textureCache.has(url)) return textureCache.get(url);
+
+      const p = new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const tex = new THREE.CanvasTexture(img);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          resolve(tex);
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+      textureCache.set(url, p);
+      return p;
+    }
+
+    function makeMaterial(color, opacity = 1, isFloor = false) {
+      return new THREE.MeshStandardMaterial({
+        color,
+        roughness: isFloor ? 0.9 : 0.72,
+        metalness: 0.08,
+        transparent: opacity < 1,
+        opacity
+      });
+    }
+
+    function buildWallSegment(x1, z1, x2, z2, baseY, height, thickness, color, opacity) {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) return null;
+
+      const geo = new THREE.BoxGeometry(len, height, thickness);
+      const mat = makeMaterial(color, opacity);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set((x1 + x2) / 2, baseY + height / 2, (z1 + z2) / 2);
+      mesh.rotation.y = -Math.atan2(dz, dx);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    async function rebuildScene3D() {
+      // Очистка
+      while (dungeonGroup.children.length > 0) {
+        dungeonGroup.remove(dungeonGroup.children[0]);
+      }
+      meshMap.clear();
+
+      const floorsSet = new Set([0]);
+
+      for (const item of sceneItemsData) {
+        if (item.role === "hide") continue;
+        floorsSet.add(item.floor);
+
+        const group = new THREE.Group();
+        const floorBaseY = item.floor * floorHeightUnits;
+        const elevY = (item.elevation || 0) * unitPerFoot;
+        const baseY = floorBaseY + elevY;
+        const hUnits = Math.max(0.1, (item.height || 10) * unitPerFoot);
+
+        if (item.kind === "box") {
+          const isFloor = item.role === "floor";
+          const actualH = isFloor ? 0.14 : hUnits;
+          const geo = new THREE.BoxGeometry(item.w, actualH, item.d);
+          const mat = makeMaterial(getColor(item.color, isFloor ? 0x334155 : 0x64748b), item.opacity ?? 1, isFloor);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(item.x, isFloor ? baseY - actualH / 2 : baseY + actualH / 2, item.z);
+          mesh.rotation.y = -(item.rotation || 0);
+          mesh.castShadow = !isFloor;
+          mesh.receiveShadow = true;
+          mesh.userData = { itemId: item.id, isFloor };
+          group.add(mesh);
+        } else if (item.kind === "cylinder") {
+          const isFloor = item.role === "floor";
+          const actualH = isFloor ? 0.14 : hUnits;
+          const geo = new THREE.CylinderGeometry(item.r, item.r, actualH, item.sides || 24);
+          const mat = makeMaterial(getColor(item.color, 0x64748b), item.opacity ?? 1, isFloor);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(item.x, isFloor ? baseY - actualH / 2 : baseY + actualH / 2, item.z);
+          mesh.castShadow = !isFloor;
+          mesh.receiveShadow = true;
+          mesh.userData = { itemId: item.id, isFloor };
+          group.add(mesh);
+        } else if (item.kind === "polyline") {
+          const color = getColor(item.color, 0x94a3b8);
+          for (let i = 0; i < item.points.length - 1; i++) {
+            const p1 = item.points[i];
+            const p2 = item.points[i + 1];
+            const seg = buildWallSegment(p1.x, p1.z, p2.x, p2.z, baseY, hUnits, 0.18, color, 1);
+            if (seg) group.add(seg);
+          }
+        } else if (item.kind === "mapImage") {
+          const geo = new THREE.PlaneGeometry(item.w, item.d);
+          const tex = await loadCorsTexture(item.url);
+          const mat = tex
+            ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })
+            : new THREE.MeshStandardMaterial({ color: 0x242938, roughness: 0.95 });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.rotation.z = -(item.rotation || 0);
+          mesh.position.set(item.x, baseY - 0.02, item.z);
+          mesh.receiveShadow = true;
+          mesh.userData = { itemId: item.id, isFloor: true };
+          group.add(mesh);
+        } else if (item.kind === "token") {
+          const radius = Math.max(0.35, (item.size || 1) * 0.42);
+          const standH = Math.max(0.9, (item.size || 1) * 1.15);
+          const ringColor = getColor(item.color, 0x7c5cff);
+
+          // Подставка
+          const baseGeo = new THREE.CylinderGeometry(radius, radius * 1.05, 0.12, 24);
+          const baseMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5, metalness: 0.3 });
+          const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+          baseMesh.position.set(item.x, baseY + 0.06, item.z);
+          baseMesh.castShadow = true;
+          baseMesh.userData = { tokenId: item.id };
+          group.add(baseMesh);
+
+          // Цветной ободок подставки
+          const rimGeo = new THREE.TorusGeometry(radius * 0.96, 0.04, 8, 24);
+          const rimMat = new THREE.MeshStandardMaterial({ color: ringColor, emissive: ringColor, emissiveIntensity: 0.25 });
+          const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+          rimMesh.rotation.x = Math.PI / 2;
+          rimMesh.position.set(item.x, baseY + 0.12, item.z);
+          group.add(rimMesh);
+
+          // Вертикальный стенд (billboard по Y)
+          const tex = await loadCorsTexture(item.url);
+          const standGroup = new THREE.Group();
+          standGroup.position.set(item.x, baseY + 0.12 + standH / 2, item.z);
+
+          if (tex) {
+            const planeGeo = new THREE.PlaneGeometry(radius * 2.1, standH);
+            const planeMat = new THREE.MeshStandardMaterial({
+              map: tex,
+              transparent: true,
+              alphaTest: 0.15,
+              side: THREE.DoubleSide,
+              roughness: 0.6
+            });
+            const plane = new THREE.Mesh(planeGeo, planeMat);
+            plane.castShadow = true;
+            plane.userData = { tokenId: item.id };
+            standGroup.add(plane);
+          } else {
+            const pawnGeo = new THREE.CapsuleGeometry(radius * 0.48, standH * 0.45, 6, 12);
+            const pawnMat = new THREE.MeshStandardMaterial({ color: ringColor, roughness: 0.4 });
+            const pawn = new THREE.Mesh(pawnGeo, pawnMat);
+            pawn.castShadow = true;
+            pawn.userData = { tokenId: item.id };
+            standGroup.add(pawn);
+          }
+          group.add(standGroup);
+
+          // Линия проекции высоты, если токен парит
+          if ((item.elevation || 0) !== 0) {
+            const dropPts = [
+              new THREE.Vector3(item.x, floorBaseY, item.z),
+              new THREE.Vector3(item.x, baseY, item.z)
+            ];
+            const dropGeo = new THREE.BufferGeometry().setFromPoints(dropPts);
+            const dropMat = new THREE.LineDashedMaterial({ color: 0x2dd4bf, dashSize: 0.2, gapSize: 0.15 });
+            const dropLine = new THREE.Line(dropGeo, dropMat);
+            dropLine.computeLineDistances();
+            group.add(dropLine);
+          }
+
+          // Лейбл имени
+          const elevText = item.elevation ? `${item.elevation > 0 ? "+" : ""}${item.elevation} фт` : "";
+          const label = createLabelSprite(item.name || "Токен", elevText);
+          label.position.set(item.x, baseY + 0.12 + standH + 0.42, item.z);
+          group.add(label);
+
+          group.userData.standGroup = standGroup;
+        }
+
+        group.userData.floor = item.floor;
+        dungeonGroup.add(group);
+        meshMap.set(item.id, { group, data: item, isToken: item.kind === "token" });
+      }
+
+      updateFloorButtons(Array.from(floorsSet).sort((a, b) => a - b));
+      applyFloorVisibility();
+      refreshSelectedTokenCard();
+    }
+
+    function updateFloorButtons(floors) {
+      floorButtons.innerHTML = "";
+      const makeBtn = (label, val) => {
+        const b = document.createElement("button");
+        b.className = "btn" + (activeFloorFilter === val ? " active" : "");
+        b.textContent = label;
+        b.addEventListener("click", () => {
+          activeFloorFilter = val;
+          updateFloorButtons(floors);
+          applyFloorVisibility();
+        });
+        return b;
+      };
+      floorButtons.appendChild(makeBtn("Все", "all"));
+      for (const f of floors) {
+        const name = f < 0 ? `Подвал (${f})` : `${f + 1} эт.`;
+        floorButtons.appendChild(makeBtn(name, f));
+      }
+    }
+
+    function applyFloorVisibility() {
+      for (const { group, data } of meshMap.values()) {
+        if (activeFloorFilter === "all") {
+          group.visible = true;
+          setGroupOpacity(group, 1);
+        } else if (data.floor <= activeFloorFilter) {
+          group.visible = true;
+          setGroupOpacity(group, 1);
+        } else {
+          if (ghostUpper) {
+            group.visible = true;
+            setGroupOpacity(group, 0.16);
+          } else {
+            group.visible = false;
+          }
+        }
+      }
+    }
+
+    function setGroupOpacity(group, factor) {
+      group.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          if (obj.material.userData.origOpacity === undefined) {
+            obj.material.userData.origOpacity = obj.material.opacity;
+            obj.material.userData.origTransp = obj.material.transparent;
+          }
+          const targetOp = obj.material.userData.origOpacity * factor;
+          obj.material.opacity = targetOp;
+          obj.material.transparent = targetOp < 0.99 || obj.material.userData.origTransp;
+          obj.material.depthWrite = factor >= 0.99;
+        }
+      });
+    }
+
+    // --- Клики по сцене (Выбор, Перемещение, Рулетка) ---
+    const raycaster = new THREE.Raycaster();
+    const mouseNdc = new THREE.Vector2();
+
+    function handleSceneClick(e) {
+      mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouseNdc, activeCam);
+
+      const hits = raycaster.intersectObjects(dungeonGroup.children, true);
+
+      if (activeTool === "ruler") {
+        let pt = null;
+        if (hits.length > 0) {
+          pt = hits[0].point.clone();
+        } else {
+          const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          const target = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(floorPlane, target)) pt = target;
+        }
+        if (pt) handleRulerPoint(pt);
+        return;
+      }
+
+      if (activeTool === "move" && selectedTokenId) {
+        // Ищем попадание по полу
+        const floorHit = hits.find((h) => h.object.userData?.isFloor);
+        let dest = floorHit ? floorHit.point.clone() : null;
+        if (!dest) {
+          const item = sceneItemsData.find((i) => i.id === selectedTokenId);
+          const fy = (item ? item.floor : 0) * floorHeightUnits;
+          const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -fy);
+          const t = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(plane, t)) dest = t;
+        }
+        if (dest) moveTokenTo(selectedTokenId, dest.x, dest.z);
+        return;
+      }
+
+      // Режим выбора токена
+      const tokenHit = hits.find((h) => h.object.userData?.tokenId);
+      if (tokenHit) {
+        selectedTokenId = tokenHit.object.userData.tokenId;
+        refreshSelectedTokenCard();
+      } else {
+        selectedTokenId = null;
+        refreshSelectedTokenCard();
+      }
+    }
+
+    function clearRuler() {
+      rulerStart = null;
+      while (rulerGroup.children.length > 0) rulerGroup.remove(rulerGroup.children[0]);
+      rulerMain.textContent = "3D: 0 фт";
+      rulerSub.textContent = "Кликните по двум точкам или фишкам";
+    }
+
+    function handleRulerPoint(pt) {
+      if (!rulerStart) {
+        clearRuler();
+        rulerStart = pt;
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.14, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+        );
+        dot.position.copy(pt);
+        rulerGroup.add(dot);
+        rulerMain.textContent = "Точка A задана";
+        rulerSub.textContent = "Кликните по второй точке";
+      } else {
+        const p1 = rulerStart;
+        const p2 = pt;
+        rulerStart = null;
+
+        const dot2 = new THREE.Mesh(
+          new THREE.SphereGeometry(0.14, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+        );
+        dot2.position.copy(p2);
+        rulerGroup.add(dot2);
+
+        // 3D линия
+        const line3d = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([p1, p2]),
+          new THREE.LineBasicMaterial({ color: 0xfbbf24 })
+        );
+        rulerGroup.add(line3d);
+
+        // Проекция (горизонталь + вертикаль)
+        const mid = new THREE.Vector3(p2.x, p1.y, p2.z);
+        const horizLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([p1, mid]),
+          new THREE.LineDashedMaterial({ color: 0x2dd4bf, dashSize: 0.25, gapSize: 0.15 })
+        );
+        horizLine.computeLineDistances();
+        rulerGroup.add(horizLine);
+
+        const vertLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([mid, p2]),
+          new THREE.LineDashedMaterial({ color: 0xf472b6, dashSize: 0.2, gapSize: 0.12 })
+        );
+        vertLine.computeLineDistances();
+        rulerGroup.add(vertLine);
+
+        const dist3dFt = Math.round((p1.distanceTo(p2) / unitPerFoot) * 10) / 10;
+        const horizFt = Math.round((Math.hypot(p2.x - p1.x, p2.z - p1.z) / unitPerFoot) * 10) / 10;
+        const dyFt = Math.round(((p2.y - p1.y) / unitPerFoot) * 10) / 10;
+        rulerMain.textContent = `3D: ${dist3dFt} фт`;
+        rulerSub.textContent = `Горизонт: ${horizFt} фт · Перепад высоты: ${dyFt > 0 ? "+" : ""}${dyFt} фт`;
+      }
+    }
+
+    function refreshSelectedTokenCard() {
+      if (!selectedTokenId) {
+        tokenCard.style.display = "none";
+        return;
+      }
+      const item = sceneItemsData.find((i) => i.id === selectedTokenId);
+      if (!item) {
+        tokenCard.style.display = "none";
+        return;
+      }
+      tokenCard.style.display = "flex";
+      tcName.textContent = item.name || "Токен";
+      const flName = item.floor < 0 ? `Подвал (${item.floor})` : `${item.floor + 1} эт.`;
+      tcMeta.textContent = `${flName} · Высота: ${item.elevation || 0} фт`;
+    }
+
+    document.getElementById("tcFocusBtn").addEventListener("click", () => {
+      const item = sceneItemsData.find((i) => i.id === selectedTokenId);
+      if (!item) return;
+      const y = item.floor * floorHeightUnits + (item.elevation || 0) * unitPerFoot + 0.5;
+      if (camMode === "orbit") {
+        orbit.target.set(item.x, y, item.z);
+        activeCam.position.set(item.x + 5, y + 4.5, item.z + 5);
+        orbit.update();
+      } else {
+        perspCam.position.set(item.x + 4, y + 3, item.z + 4);
+        perspCam.lookAt(item.x, y, item.z);
+        syncFlyAnglesFromCamera();
+      }
+    });
+
+    async function patchSelectedTokenMeta(deltaElev, deltaFloor) {
+      if (!selectedTokenId) return;
+      const item = sceneItemsData.find((i) => i.id === selectedTokenId);
+      if (!item) return;
+      const nextElev = (item.elevation || 0) + deltaElev;
+      const nextFloor = (item.floor || 0) + deltaFloor;
+
+      if (isObrMode) {
+        await OBR.scene.items.updateItems([selectedTokenId], (items) => {
+          for (const it of items) {
+            const prev = it.metadata[META_KEY] || {};
+            it.metadata[META_KEY] = { ...prev, elevation: nextElev, floor: nextFloor };
+          }
+        });
+      } else {
+        item.elevation = nextElev;
+        item.floor = nextFloor;
+        rebuildScene3D();
+      }
+    }
+
+    document.getElementById("tcElevUp").addEventListener("click", () => patchSelectedTokenMeta(5, 0));
+    document.getElementById("tcElevDown").addEventListener("click", () => patchSelectedTokenMeta(-5, 0));
+    document.getElementById("tcFloorUp").addEventListener("click", () => patchSelectedTokenMeta(0, 1));
+    document.getElementById("tcFloorDown").addEventListener("click", () => patchSelectedTokenMeta(0, -1));
+
+    async function moveTokenTo(id, xUnits, zUnits) {
+      if (isObrMode) {
+        const dpi = await OBR.scene.grid.getDpi();
+        await OBR.scene.items.updateItems([id], (items) => {
+          for (const it of items) {
+            it.position = { x: xUnits * dpi, y: zUnits * dpi };
+          }
+        });
+      } else {
+        const item = sceneItemsData.find((i) => i.id === id);
+        if (item) {
+          item.x = xUnits;
+          item.z = zUnits;
+          rebuildScene3D();
+        }
+      }
+    }
+
+    function focusOnSceneCenter() {
+      const box = new THREE.Box3().setFromObject(dungeonGroup);
+      const center = new THREE.Vector3(0, 0, 0);
+      if (!box.isEmpty()) box.getCenter(center);
+      if (camMode === "orbit") {
+        orbit.target.copy(center);
+        activeCam.position.set(center.x + 10, center.y + 11, center.z + 12);
+        orbit.update();
+      } else {
+        perspCam.position.set(center.x + 10, center.y + 8, center.z + 12);
+        perspCam.lookAt(center);
+        syncFlyAnglesFromCamera();
+      }
+    }
+
+    // --- Конвертация данных Owlbear Rodeo ---
+    function parseObrItems(items, dpi) {
+      const out = [];
+      for (const it of items) {
+        if (!it.visible) continue;
+        const meta = it.metadata?.[META_KEY] || {};
+        const role = meta.role || "auto";
+        if (role === "hide") continue;
+
+        const floor = meta.floor !== undefined ? meta.floor : 0;
+        const elevation = meta.elevation !== undefined ? meta.elevation : 0;
+        const height = meta.height !== undefined ? meta.height : 10;
+        const rot = ((it.rotation || 0) * Math.PI) / 180;
+        const px = it.position.x / dpi;
+        const pz = it.position.y / dpi;
+
+        if (it.type === "SHAPE") {
+          const w = (it.width * (it.scale?.x ?? 1)) / dpi;
+          const d = (it.height * (it.scale?.y ?? 1)) / dpi;
+          const fill = it.style?.fillColor || "#475569";
+          const op = it.style?.fillOpacity ?? 1;
+
+          if (it.shapeType === "CIRCLE" || it.shapeType === "HEXAGON" || it.shapeType === "TRIANGLE") {
+            const sides = it.shapeType === "HEXAGON" ? 6 : it.shapeType === "TRIANGLE" ? 3 : 24;
+            const autoRole = role === "auto" ? (w > 4 ? "floor" : "pillar") : role;
+            out.push({
+              id: it.id, kind: "cylinder", role: autoRole, floor, elevation, height,
+              x: px, z: pz, r: Math.max(w, d) / 2, sides, color: fill, opacity: op
+            });
+          } else {
+            const autoRole = role === "auto" ? (w > 3 && d > 3 ? "floor" : "wall") : role;
+            out.push({
+              id: it.id, kind: "box", role: autoRole, floor, elevation, height,
+              x: px + w / 2, z: pz + d / 2, w, d, rotation: rot, color: fill, opacity: op
+            });
+          }
+        } else if (it.type === "LINE") {
+          const s = it.startPosition;
+          const e = it.endPosition;
+          out.push({
+            id: it.id, kind: "polyline", role: "wall", floor, elevation, height,
+            color: it.style?.strokeColor || "#94a3b8",
+            points: [
+              { x: (it.position.x + s.x) / dpi, z: (it.position.y + s.y) / dpi },
+              { x: (it.position.x + e.x) / dpi, z: (it.position.y + e.y) / dpi }
+            ]
+          });
+        } else if (it.type === "CURVE" && Array.isArray(it.points)) {
+          out.push({
+            id: it.id, kind: "polyline", role: role === "auto" ? "wall" : role, floor, elevation, height,
+            color: it.style?.strokeColor || "#94a3b8",
+            points: it.points.map((p) => ({ x: (it.position.x + p.x) / dpi, z: (it.position.y + p.y) / dpi }))
+          });
+        } else if (it.type === "IMAGE") {
+          const imgW = ((it.image?.width || dpi) * (it.scale?.x ?? 1)) / (it.grid?.dpi || dpi);
+          const imgH = ((it.image?.height || dpi) * (it.scale?.y ?? 1)) / (it.grid?.dpi || dpi);
+          if (it.layer === "MAP") {
+            out.push({
+              id: it.id, kind: "mapImage", role: "floor", floor, elevation,
+              x: px, z: pz, w: imgW, d: imgH, rotation: rot, url: it.image?.url
+            });
+          } else if (it.layer === "CHARACTER" || it.layer === "MOUNT" || it.layer === "PROP") {
+            out.push({
+              id: it.id, kind: "token", role: "token", floor, elevation,
+              x: px, z: pz, size: Math.max(1, (imgW + imgH) / 2),
+              name: it.name || it.text?.plainText || "Токен",
+              url: it.image?.url,
+              color: it.layer === "PROP" ? "#f59e0b" : "#7c5cff"
+            });
+          }
+        }
+      }
+      return out;
+    }
+
+    // --- Демо-сцена (если открыто вне Owlbear Rodeo) ---
+    function loadDemoDungeon() {
+      modeBadge.textContent = "DEMO";
+      modeBadge.style.color = "#fbbf24";
+      sceneItemsData = [
+        // 1 этаж — полы
+        { id: "d_floor1", kind: "box", role: "floor", floor: 0, x: 0, z: 0, w: 14, d: 12, color: "#1e293b" },
+        { id: "d_altar", kind: "box", role: "pillar", floor: 0, height: 2.5, x: 0, z: -3.8, w: 4, d: 2, color: "#475569" },
+        // 1 этаж — стены
+        { id: "d_w1", kind: "polyline", role: "wall", floor: 0, height: 10, color: "#64748b", points: [
+          { x: -7, z: -6 }, { x: 7, z: -6 }, { x: 7, z: 6 }, { x: 2, z: 6 }
+        ]},
+        { id: "d_w2", kind: "polyline", role: "wall", floor: 0, height: 10, color: "#64748b", points: [
+          { x: -2, z: 6 }, { x: -7, z: 6 }, { x: -7, z: -6 }
+        ]},
+        // Колонны
+        { id: "d_c1", kind: "cylinder", role: "pillar", floor: 0, height: 10, x: -3.5, z: -2, r: 0.55, color: "#475569" },
+        { id: "d_c2", kind: "cylinder", role: "pillar", floor: 0, height: 10, x: 3.5, z: -2, r: 0.55, color: "#475569" },
+        { id: "d_c3", kind: "cylinder", role: "pillar", floor: 0, height: 10, x: -3.5, z: 2.5, r: 0.55, color: "#475569" },
+        { id: "d_c4", kind: "cylinder", role: "pillar", floor: 0, height: 10, x: 3.5, z: 2.5, r: 0.55, color: "#475569" },
+
+        // 2 этаж — балкон и мостик
+        { id: "d_floor2_a", kind: "box", role: "floor", floor: 1, x: -4.5, z: -2, w: 5, d: 8, color: "#334155" },
+        { id: "d_floor2_b", kind: "box", role: "floor", floor: 1, x: 4.5, z: -2, w: 5, d: 8, color: "#334155" },
+        { id: "d_bridge", kind: "box", role: "floor", floor: 1, x: 0, z: -1, w: 4, d: 2, color: "#78350f" },
+        { id: "d_parapet", kind: "polyline", role: "wall", floor: 1, height: 3.5, color: "#94a3b8", points: [
+          { x: -2, z: -6 }, { x: -2, z: 2 }, { x: -7, z: 2 }
+        ]},
+
+        // Фишки
+        { id: "t_war", kind: "token", floor: 0, elevation: 0, x: -1, z: 3, size: 1, name: "Воин Торн", color: "#ef4444" },
+        { id: "t_mage", kind: "token", floor: 0, elevation: 0, x: 1.5, z: 4, size: 1, name: "Маг Лира", color: "#3b82f6" },
+        { id: "t_rogue", kind: "token", floor: 1, elevation: 0, x: -4, z: 0, size: 1, name: "Плут Кай", color: "#10b981" },
+        { id: "t_demon", kind: "token", floor: 0, elevation: 15, x: 0, z: -2, size: 1.4, name: "Гаргулья", color: "#a855f7" }
+      ];
+      rebuildScene3D();
+      focusOnSceneCenter();
+    }
+
+    // --- Подключение к Owlbear Rodeo ---
+    let obrCheckTimer = setTimeout(() => {
+      if (!isObrMode) loadDemoDungeon();
+    }, 650);
+
+    OBR.onReady(async () => {
+      clearTimeout(obrCheckTimer);
+      isObrMode = true;
+      modeBadge.textContent = "OBR Live";
+      modeBadge.style.color = "#2dd4bf";
+      closeBtn.style.display = "inline-flex";
+
+      const syncFromObr = async () => {
+        const dpi = await OBR.scene.grid.getDpi();
+        const scale = await OBR.scene.grid.getScale();
+        feetPerCell = scale?.parsed?.multiplier || 5;
+        unitPerFoot = 1 / feetPerCell;
+        floorHeightUnits = FLOOR_HEIGHT_FT * unitPerFoot;
+
+        const items = await OBR.scene.items.getItems();
+        sceneItemsData = parseObrItems(items, dpi);
+        await rebuildScene3D();
+      };
+
+      await syncFromObr();
+      focusOnSceneCenter();
+      OBR.scene.items.onChange(() => syncFromObr());
+    });
+
+    // --- Главный цикл рендера ---
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.1);
+
+      if (camMode === "orbit") {
+        orbit.update();
+      } else {
+        // Полёт камеры (WASD + Q/E + Shift)
+        const speed = (flyState.keys.has("ShiftLeft") || flyState.keys.has("ShiftRight")) ? 18 : 7.5;
+        const moveVec = new THREE.Vector3();
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(perspCam.quaternion);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(perspCam.quaternion);
+
+        if (flyState.keys.has("KeyW") || flyState.keys.has("ArrowUp")) moveVec.add(forward);
+        if (flyState.keys.has("KeyS") || flyState.keys.has("ArrowDown")) moveVec.sub(forward);
+        if (flyState.keys.has("KeyD") || flyState.keys.has("ArrowRight")) moveVec.add(right);
+        if (flyState.keys.has("KeyA") || flyState.keys.has("ArrowLeft")) moveVec.sub(right);
+        if (flyState.keys.has("Space") || flyState.keys.has("KeyE")) moveVec.y += 1;
+        if (flyState.keys.has("KeyQ") || flyState.keys.has("KeyC")) moveVec.y -= 1;
+
+        if (moveVec.lengthSq() > 0) moveVec.normalize().multiplyScalar(speed);
+        flyState.velocity.lerp(moveVec, 1 - Math.exp(-10 * dt));
+        perspCam.position.addScaledVector(flyState.velocity, dt);
+      }
+
+      // Поворот 2.5D стендов токенов лицом к камере по оси Y
+      for (const { group, isToken } of meshMap.values()) {
+        if (isToken && group.userData.standGroup) {
+          const sg = group.userData.standGroup;
+          const dx = activeCam.position.x - sg.position.x;
+          const dz = activeCam.position.z - sg.position.z;
+          sg.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+
+      renderer.render(scene, activeCam);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const asp = w / h;
+      perspCam.aspect = asp;
+      perspCam.updateProjectionMatrix();
+
+      orthoCam.left = (-frustumSize * asp) / 2;
+      orthoCam.right = (frustumSize * asp) / 2;
+      orthoCam.top = frustumSize / 2;
+      orthoCam.bottom = -frustumSize / 2;
+      orthoCam.updateProjectionMatrix();
+
+      renderer.setSize(w, h);
+    });
+  </script>
+</body>
+</html>

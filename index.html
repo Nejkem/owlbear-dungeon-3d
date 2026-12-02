@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dungeon 3D — Панель управления</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "@owlbear-rodeo/sdk": "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@2.3.1/+esm"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #181920;
+      --surface: #232530;
+      --surface-hover: #2d303e;
+      --border: #363948;
+      --text: #eef0f7;
+      --muted: #989eb3;
+      --accent: #7c5cff;
+      --accent-hover: #6a46ff;
+      --success: #2dd4bf;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(124, 92, 255, 0.18);
+      color: #b7a4ff;
+      border: 1px solid rgba(124, 92, 255, 0.35);
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #5b3df5);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(124, 92, 255, 0.35);
+      transition: transform 0.12s, filter 0.15s;
+      margin-bottom: 14px;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .selection-count {
+      color: var(--success);
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .empty-state {
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 10px 4px;
+    }
+    .grid-btns {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .chip-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 6px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: 0.15s;
+      text-align: center;
+    }
+    .chip-btn:hover { background: var(--surface-hover); border-color: #52566b; }
+    .chip-btn.active {
+      background: rgba(124, 92, 255, 0.22);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .row label { color: var(--muted); font-size: 12px; }
+    .input-num {
+      width: 90px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-size: 12px;
+      text-align: right;
+    }
+    .floors-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .floor-btn {
+      flex: 1;
+      min-width: 44px;
+      padding: 5px 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: center;
+    }
+    .floor-btn.active {
+      background: rgba(45, 212, 191, 0.18);
+      border-color: var(--success);
+      color: var(--success);
+      font-weight: 600;
+    }
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .hint b { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">
+      <span>🎲 Dungeon 3D</span>
+    </div>
+    <span class="badge" id="statusBadge">Подключение...</span>
+  </div>
+
+  <button class="btn-primary" id="open3DBtn">
+    <span>🧊 Открыть 3D-сцену</span>
+  </button>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Выделенные объекты</span>
+      <span class="selection-count" id="selCount">0 шт.</span>
+    </div>
+
+    <div id="noSelection" class="empty-state">
+      Выделите на 2D-карте фигуры, стены или токены, чтобы задать им этаж, высоту и тип в 3D.
+    </div>
+
+    <div id="selectionControls" style="display: none;">
+      <div style="font-size:11.5px; color:var(--muted); margin-bottom:5px;">Тип в 3D:</div>
+      <div class="grid-btns" id="roleBtns">
+        <button class="chip-btn" data-role="auto">Авто</button>
+        <button class="chip-btn" data-role="floor">Пол</button>
+        <button class="chip-btn" data-role="wall">Стена</button>
+        <button class="chip-btn" data-role="pillar">Колонна</button>
+        <button class="chip-btn" data-role="hide">Скрыть</button>
+      </div>
+
+      <div style="font-size:11.5px; color:var(--muted); margin-bottom:5px;">Этаж:</div>
+      <div class="floors-row" id="floorBtns">
+        <button class="floor-btn" data-floor="-1">Подвал</button>
+        <button class="floor-btn" data-floor="0">1 эт.</button>
+        <button class="floor-btn" data-floor="1">2 эт.</button>
+        <button class="floor-btn" data-floor="2">3 эт.</button>
+        <button class="floor-btn" data-floor="3">4 эт.</button>
+      </div>
+
+      <div class="row">
+        <label for="elevInput">Высота над полом (фт):</label>
+        <input class="input-num" id="elevInput" type="number" step="5" value="0" />
+      </div>
+      <div class="row">
+        <label for="heightInput">Высота стены/блока (фт):</label>
+        <input class="input-num" id="heightInput" type="number" step="5" min="0.5" value="10" />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Управление в 3D-окне</div>
+    <div class="hint">
+      <b>Орбита (1):</b> ЛКМ — вращать, ПКМ — сдвиг, колёсико — зум.<br>
+      <b>Полёт (2):</b> ЛКМ/ПКМ — осмотр, <b>WASD</b> — полёт, <b>Space/E</b> — вверх, <b>Q/C</b> — вниз, <b>Shift</b> — быстрее.<br>
+      <b>Проекция (P):</b> Перспектива / Живая изометрия.<br>
+      <b>Инструменты:</b> <b>M</b> — 3D-рулетка, <b>G</b> — двигать фишки.
+    </div>
+  </div>
+
+  <script type="module">
+    import OBR from "@owlbear-rodeo/sdk";
+
+    const META_KEY = "com.dungeon3d/meta";
+    const statusBadge = document.getElementById("statusBadge");
+    const open3DBtn = document.getElementById("open3DBtn");
+    const selCount = document.getElementById("selCount");
+    const noSelection = document.getElementById("noSelection");
+    const selectionControls = document.getElementById("selectionControls");
+    const elevInput = document.getElementById("elevInput");
+    const heightInput = document.getElementById("heightInput");
+    const roleBtns = document.querySelectorAll("#roleBtns .chip-btn");
+    const floorBtns = document.querySelectorAll("#floorBtns .floor-btn");
+
+    let currentSelection = [];
+
+    open3DBtn.addEventListener("click", async () => {
+      if (OBR.isAvailable) {
+        await OBR.modal.open({
+          id: "com.dungeon3d.viewer",
+          url: "./viewer.html",
+          fullScreen: true
+        });
+      } else {
+        window.open("./viewer.html", "_blank");
+      }
+    });
+
+    async function updateMeta(patch) {
+      if (!OBR.isAvailable || currentSelection.length === 0) return;
+      await OBR.scene.items.updateItems(currentSelection, (items) => {
+        for (const item of items) {
+          const prev = item.metadata[META_KEY] || {};
+          item.metadata[META_KEY] = { ...prev, ...patch };
+        }
+      });
+    }
+
+    roleBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const role = btn.dataset.role;
+        const patch = { role };
+        if (role === "floor") patch.height = 0.5;
+        if (role === "wall" || role === "pillar") patch.height = Number(heightInput.value) || 10;
+        updateMeta(patch);
+      });
+    });
+
+    floorBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        updateMeta({ floor: Number(btn.dataset.floor) });
+      });
+    });
+
+    elevInput.addEventListener("change", () => {
+      updateMeta({ elevation: Number(elevInput.value) || 0 });
+    });
+
+    heightInput.addEventListener("change", () => {
+      updateMeta({ height: Math.max(0.5, Number(heightInput.value) || 10) });
+    });
+
+    async function refreshSelection() {
+      if (!OBR.isAvailable) return;
+      const sel = await OBR.player.getSelection();
+      currentSelection = sel || [];
+      selCount.textContent = `${currentSelection.length} шт.`;
+
+      if (currentSelection.length === 0) {
+        noSelection.style.display = "block";
+        selectionControls.style.display = "none";
+        return;
+      }
+
+      noSelection.style.display = "none";
+      selectionControls.style.display = "block";
+
+      const items = await OBR.scene.items.getItems(currentSelection);
+      if (items.length > 0) {
+        const meta = items[0].metadata[META_KEY] || {};
+        const role = meta.role || "auto";
+        const floor = meta.floor !== undefined ? meta.floor : 0;
+        const elev = meta.elevation !== undefined ? meta.elevation : 0;
+        const height = meta.height !== undefined ? meta.height : 10;
+
+        roleBtns.forEach((b) => b.classList.toggle("active", b.dataset.role === role));
+        floorBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.floor) === floor));
+        elevInput.value = elev;
+        heightInput.value = height;
+      }
+    }
+
+    setTimeout(() => {
+      if (!OBR.isAvailable) {
+        statusBadge.textContent = "Демо-режим";
+        open3DBtn.querySelector("span").textContent = "🧊 Запустить 3D-демо";
+      }
+    }, 600);
+
+    OBR.onReady(async () => {
+      statusBadge.textContent = "Подключено";
+      statusBadge.style.color = "#2dd4bf";
+      statusBadge.style.borderColor = "rgba(45, 212, 191, 0.4)";
+      statusBadge.style.background = "rgba(45, 212, 191, 0.14)";
+
+      await OBR.contextMenu.create({
+        id: "com.dungeon3d.context",
+        icons: [
+          {
+            icon: "./icon.svg",
+            label: "Настроить в Dungeon 3D",
+            filter: {
+              every: [{ key: "layer", value: "POINTER", operator: "!=" }]
+            }
+          }
+        ],
+        onClick: async () => {
+          await OBR.action.open();
+        }
+      });
+
+      refreshSelection();
+      OBR.player.onChange(() => refreshSelection());
+      OBR.scene.items.onChange(() => refreshSelection());
+    });
+  </script>
+</body>
+</html>
