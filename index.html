@@ -4,13 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dungeon 3D — Панель управления</title>
-  <script type="importmap">
-    {
-      "imports": {
-        "@owlbear-rodeo/sdk": "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm"
-      }
-    }
-  </script>
   <style>
     :root {
       --bg: #181920;
@@ -20,8 +13,8 @@
       --text: #eef0f7;
       --muted: #989eb3;
       --accent: #7c5cff;
-      --accent-hover: #6a46ff;
       --success: #2dd4bf;
+      --warn: #fbbf24;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -46,9 +39,9 @@
       gap: 8px;
     }
     .badge {
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 600;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 999px;
       background: rgba(124, 92, 255, 0.18);
       color: #b7a4ff;
@@ -70,10 +63,22 @@
       gap: 8px;
       box-shadow: 0 4px 14px rgba(124, 92, 255, 0.35);
       transition: transform 0.12s, filter 0.15s;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
     }
     .btn-primary:hover { filter: brightness(1.08); }
     .btn-primary:active { transform: scale(0.98); }
+
+    .diag {
+      font-size: 11px;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 8px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      display: none;
+      word-break: break-word;
+    }
 
     .card {
       background: var(--surface);
@@ -190,6 +195,8 @@
     <span>🧊 Открыть 3D-сцену</span>
   </button>
 
+  <div class="diag" id="diagBox"></div>
+
   <div class="card">
     <div class="card-title">
       <span>Выделенные объекты</span>
@@ -241,10 +248,9 @@
   </div>
 
   <script type="module">
-    import OBR from "@owlbear-rodeo/sdk";
-
     const META_KEY = "com.dungeon3d/meta";
     const statusBadge = document.getElementById("statusBadge");
+    const diagBox = document.getElementById("diagBox");
     const open3DBtn = document.getElementById("open3DBtn");
     const selCount = document.getElementById("selCount");
     const noSelection = document.getElementById("noSelection");
@@ -254,22 +260,50 @@
     const roleBtns = document.querySelectorAll("#roleBtns .chip-btn");
     const floorBtns = document.querySelectorAll("#floorBtns .floor-btn");
 
+    function showError(msg) {
+      diagBox.style.display = "block";
+      diagBox.textContent = msg;
+    }
+
+    let OBR = null;
     let currentSelection = [];
 
+    // Кнопка работает сразу, даже пока SDK загружается
     open3DBtn.addEventListener("click", async () => {
-      if (OBR.isAvailable) {
-        await OBR.modal.open({
-          id: "com.dungeon3d.viewer",
-          url: new URL("./viewer.html", window.location.href).pathname,
-          fullScreen: true
-        });
+      const viewerPath = new URL("./viewer.html", window.location.href).pathname;
+      if (OBR && OBR.isAvailable) {
+        try {
+          await OBR.modal.open({
+            id: "com.dungeon3d.viewer",
+            url: viewerPath,
+            fullScreen: true
+          });
+        } catch (err) {
+          showError("Ошибка открытия окна: " + err.message);
+        }
       } else {
         window.open("./viewer.html", "_blank");
       }
     });
 
+    async function loadSdk() {
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm",
+        "https://esm.sh/@owlbear-rodeo/sdk@3.1.0"
+      ];
+      for (const u of urls) {
+        try {
+          const mod = await import(u);
+          return mod.default || mod;
+        } catch (e) {
+          console.warn("Failed to load OBR SDK from", u, e);
+        }
+      }
+      throw new Error("Не удалось загрузить @owlbear-rodeo/sdk с CDN.");
+    }
+
     async function updateMeta(patch) {
-      if (!OBR.isAvailable || currentSelection.length === 0) return;
+      if (!OBR || !OBR.isAvailable || currentSelection.length === 0) return;
       await OBR.scene.items.updateItems(currentSelection, (items) => {
         for (const item of items) {
           const prev = item.metadata[META_KEY] || {};
@@ -303,68 +337,95 @@
     });
 
     async function refreshSelection() {
-      if (!OBR.isAvailable) return;
-      const sel = await OBR.player.getSelection();
-      currentSelection = sel || [];
-      selCount.textContent = `${currentSelection.length} шт.`;
+      if (!OBR || !OBR.isAvailable) return;
+      try {
+        const sel = await OBR.player.getSelection();
+        currentSelection = sel || [];
+        selCount.textContent = `${currentSelection.length} шт.`;
 
-      if (currentSelection.length === 0) {
-        noSelection.style.display = "block";
-        selectionControls.style.display = "none";
-        return;
-      }
+        if (currentSelection.length === 0) {
+          noSelection.style.display = "block";
+          selectionControls.style.display = "none";
+          return;
+        }
 
-      noSelection.style.display = "none";
-      selectionControls.style.display = "block";
+        noSelection.style.display = "none";
+        selectionControls.style.display = "block";
 
-      const items = await OBR.scene.items.getItems(currentSelection);
-      if (items.length > 0) {
-        const meta = items[0].metadata[META_KEY] || {};
-        const role = meta.role || "auto";
-        const floor = meta.floor !== undefined ? meta.floor : 0;
-        const elev = meta.elevation !== undefined ? meta.elevation : 0;
-        const height = meta.height !== undefined ? meta.height : 10;
+        const items = await OBR.scene.items.getItems(currentSelection);
+        if (items.length > 0) {
+          const meta = items[0].metadata[META_KEY] || {};
+          const role = meta.role || "auto";
+          const floor = meta.floor !== undefined ? meta.floor : 0;
+          const elev = meta.elevation !== undefined ? meta.elevation : 0;
+          const height = meta.height !== undefined ? meta.height : 10;
 
-        roleBtns.forEach((b) => b.classList.toggle("active", b.dataset.role === role));
-        floorBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.floor) === floor));
-        elevInput.value = elev;
-        heightInput.value = height;
+          roleBtns.forEach((b) => b.classList.toggle("active", b.dataset.role === role));
+          floorBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.floor) === floor));
+          elevInput.value = elev;
+          heightInput.value = height;
+        }
+      } catch (e) {
+        console.warn("Selection refresh error:", e);
       }
     }
 
-    setTimeout(() => {
+    async function init() {
+      try {
+        OBR = await loadSdk();
+      } catch (err) {
+        statusBadge.textContent = "Ошибка SDK";
+        statusBadge.style.color = "#fca5a5";
+        showError(err.message);
+        return;
+      }
+
       if (!OBR.isAvailable) {
         statusBadge.textContent = "Демо-режим";
+        statusBadge.style.color = "#fbbf24";
         open3DBtn.querySelector("span").textContent = "🧊 Запустить 3D-демо";
+        return;
       }
-    }, 600);
 
-    OBR.onReady(async () => {
-      statusBadge.textContent = "Подключено";
-      statusBadge.style.color = "#2dd4bf";
-      statusBadge.style.borderColor = "rgba(45, 212, 191, 0.4)";
-      statusBadge.style.background = "rgba(45, 212, 191, 0.14)";
+      const startApp = async () => {
+        statusBadge.textContent = "Подключено";
+        statusBadge.style.color = "#2dd4bf";
+        statusBadge.style.borderColor = "rgba(45, 212, 191, 0.4)";
+        statusBadge.style.background = "rgba(45, 212, 191, 0.14)";
 
-      await OBR.contextMenu.create({
-        id: "com.dungeon3d.context",
-        icons: [
-          {
-            icon: new URL("./icon.svg", window.location.href).pathname,
-            label: "Настроить в Dungeon 3D",
-            filter: {
-              every: [{ key: "layer", value: "POINTER", operator: "!=" }]
+        try {
+          await OBR.contextMenu.create({
+            id: "com.dungeon3d.context",
+            icons: [
+              {
+                icon: new URL("./icon.svg", window.location.href).pathname,
+                label: "Настроить в Dungeon 3D",
+                filter: {
+                  every: [{ key: "layer", value: "POINTER", operator: "!=" }]
+                }
+              }
+            ],
+            onClick: async () => {
+              await OBR.action.open();
             }
-          }
-        ],
-        onClick: async () => {
-          await OBR.action.open();
+          });
+        } catch (e) {
+          console.warn("Context menu init skipped:", e);
         }
-      });
 
-      refreshSelection();
-      OBR.player.onChange(() => refreshSelection());
-      OBR.scene.items.onChange(() => refreshSelection());
-    });
+        refreshSelection();
+        OBR.player.onChange(() => refreshSelection());
+        OBR.scene.items.onChange(() => refreshSelection());
+      };
+
+      if (OBR.isReady) {
+        startApp();
+      } else {
+        OBR.onReady(startApp);
+      }
+    }
+
+    init();
   </script>
 </body>
 </html>
