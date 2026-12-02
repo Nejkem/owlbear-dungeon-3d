@@ -7,7 +7,7 @@
   <script type="importmap">
     {
       "imports": {
-        "@owlbear-rodeo/sdk": "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@2.3.1/+esm"
+        "@owlbear-rodeo/sdk": "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm"
       }
     }
   </script>
@@ -260,7 +260,7 @@
       if (OBR.isAvailable) {
         await OBR.modal.open({
           id: "com.dungeon3d.viewer",
-          url: "./viewer.html",
+          url: new URL("./viewer.html", window.location.href).pathname,
           fullScreen: true
         });
       } else {
@@ -349,7 +349,7 @@
         id: "com.dungeon3d.context",
         icons: [
           {
-            icon: "./icon.svg",
+            icon: new URL("./icon.svg", window.location.href).pathname,
             label: "Настроить в Dungeon 3D",
             filter: {
               every: [{ key: "layer", value: "POINTER", operator: "!=" }]
